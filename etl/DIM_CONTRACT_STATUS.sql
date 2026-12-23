@@ -1,0 +1,78 @@
+MERGE INTO DIM_CONTRACT_STATUS D
+USING (
+    SELECT DISTINCT
+        STATUS_DOMAIN,
+        STATUS_CODE
+    FROM (
+        /* Previous application outcomes */
+        SELECT
+            'APPLICATION' AS STATUS_DOMAIN,
+            TRIM(NAME_CONTRACT_STATUS) AS STATUS_CODE
+        FROM STAGING.STG_PREVIOUS_APPLICATION
+
+        UNION ALL
+
+        /* External bureau account status */
+        SELECT
+            'BUREAU',
+            TRIM(CREDIT_ACTIVE)
+        FROM STAGING.STG_BUREAU
+
+        UNION ALL
+
+        /* Monthly bureau status */
+        SELECT
+            'BUREAU_MONTHLY',
+            TRIM(STATUS)
+        FROM STAGING.STG_BUREAU_BALANCE
+
+        UNION ALL
+
+        /* POS monthly contract status */
+        SELECT
+            'POS',
+            TRIM(NAME_CONTRACT_STATUS)
+        FROM STAGING.STG_POS_CASH_BALANCE
+
+        UNION ALL
+
+        /* Credit-card monthly contract status */
+        SELECT
+            'CREDIT_CARD',
+            TRIM(NAME_CONTRACT_STATUS)
+        FROM STAGING.STG_CREDIT_CARD_BALANCE
+    )
+    WHERE STATUS_CODE IS NOT NULL
+) S
+ON (
+    D.STATUS_DOMAIN = S.STATUS_DOMAIN
+    AND D.STATUS_CODE = S.STATUS_CODE
+)
+
+WHEN MATCHED THEN UPDATE SET
+    D.UPDATED_AT = SYSTIMESTAMP
+
+WHEN NOT MATCHED THEN INSERT (
+    CONTRACT_STATUS_KEY,
+    STATUS_DOMAIN,
+    STATUS_CODE,
+    STATUS_DESCRIPTION,
+    STATUS_CATEGORY,
+    IS_TERMINAL_STATUS,
+    SOURCE_SYSTEM,
+    CREATED_AT,
+    UPDATED_AT
+)
+VALUES (
+    SEQ_DIM_CONTRACT_STATUS.NEXTVAL,
+    S.STATUS_DOMAIN,
+    S.STATUS_CODE,
+    S.STATUS_CODE,
+    'SOURCE_STATUS',
+    'N',
+    'HOME_CREDIT',
+    SYSTIMESTAMP,
+    SYSTIMESTAMP
+);
+
+COMMIT;
